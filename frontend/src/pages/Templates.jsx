@@ -1,4 +1,5 @@
 
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { templates } from "../Data/templates";
 
@@ -32,31 +33,201 @@ const sampleInvoice = {
   footerText: "Thank you for choosing us!",
 };
 
+// Original invoice dimensions
+const PREVIEW_WIDTH = 794;
+
+// Desktop settings
+const DESKTOP_FRAME_HEIGHT = 560;
+
+// Preview spacing
+const PREVIEW_PADDING = 16;
+
+// Responsive Invoice Thumbnail
+const InvoiceThumbnail = ({ Component, invoice }) => {
+  const containerRef = useRef(null);
+  const invoiceRef = useRef(null);
+
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [invoiceHeight, setInvoiceHeight] = useState(0);
+
+  const [isMobile, setIsMobile] = useState(() =>
+    window.matchMedia("(max-width: 639px)").matches
+  );
+
+  // Detect mobile and desktop
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 639px)");
+
+    const handleScreenChange = (event) => {
+      setIsMobile(event.matches);
+    };
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsMobile(mediaQuery.matches);
+
+    mediaQuery.addEventListener("change", handleScreenChange);
+
+    return () => {
+      mediaQuery.removeEventListener(
+        "change",
+        handleScreenChange
+      );
+    };
+  }, []);
+
+  // Measure available container width
+  useEffect(() => {
+    const element = containerRef.current;
+
+    if (!element) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      setContainerWidth(entry.contentRect.width);
+    });
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, []);
+
+  // Measure actual invoice height
+  useEffect(() => {
+    const element = invoiceRef.current;
+
+    if (!element) return;
+
+    const measureHeight = () => {
+      const actualHeight = Math.max(
+        element.scrollHeight,
+        element.offsetHeight
+      );
+
+      setInvoiceHeight((previous) =>
+        previous === actualHeight
+          ? previous
+          : actualHeight
+      );
+    };
+
+    measureHeight();
+
+    const observer = new ResizeObserver(measureHeight);
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [Component, invoice]);
+
+  // Available width
+  const availableWidth = Math.max(0, containerWidth);
+
+  // Available desktop height
+  const availableDesktopHeight =
+    DESKTOP_FRAME_HEIGHT - PREVIEW_PADDING * 2;
+
+  // Calculate responsive scale
+  const scale =
+    containerWidth > 0 && invoiceHeight > 0
+      ? isMobile
+        ? availableWidth / PREVIEW_WIDTH
+        : Math.min(
+            availableWidth / PREVIEW_WIDTH,
+            availableDesktopHeight / invoiceHeight
+          )
+      : 0;
+
+  // Scaled invoice dimensions
+  const scaledWidth = PREVIEW_WIDTH * scale;
+  const scaledHeight = invoiceHeight * scale;
+
+  // Mobile preview automatically grows
+  const mobileFrameHeight =
+    scaledHeight + PREVIEW_PADDING * 2;
+
+  // Final preview height
+  const frameHeight = isMobile
+    ? mobileFrameHeight
+    : DESKTOP_FRAME_HEIGHT;
+
+  return (
+    <div
+      className="flex w-full shrink-0 items-center justify-center bg-gray-100"
+      style={{
+        height: `${frameHeight}px`,
+        padding: `${PREVIEW_PADDING}px`,
+      }}
+    >
+      {/* Preview Container */}
+      <div
+        ref={containerRef}
+        className="flex h-full w-full items-center justify-center"
+      >
+        {/* Scaled Invoice Wrapper */}
+        <div
+          className="relative shrink-0"
+          style={{
+            width: `${scaledWidth}px`,
+            height: `${scaledHeight}px`,
+          }}
+        >
+          {/* Original Invoice */}
+          <div
+            ref={invoiceRef}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: `${PREVIEW_WIDTH}px`,
+              transform: `scale(${scale})`,
+              transformOrigin: "top left",
+              visibility:
+                invoiceHeight > 0 && containerWidth > 0
+                  ? "visible"
+                  : "hidden",
+            }}
+          >
+            {Component && (
+              <Component invoice={invoice} />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const Templates = () => {
   const navigate = useNavigate();
 
-  
-const handleUseTemplate = (templateId) => {
-  navigate(
-    `/create-invoice?template=${encodeURIComponent(templateId)}`
-  );
+  // Use selected template
+  const handleUseTemplate = (templateId) => {
+    navigate(
+      `/create-invoice?template=${encodeURIComponent(templateId)}`
+    );
 
-  // Scroll to the top
-  window.scrollTo(0, 0);
-};
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
 
-
+  // Preview selected template
   const handlePreview = (templateId) => {
     navigate(
       `/create-invoice?template=${encodeURIComponent(
         templateId
       )}&preview=true`
     );
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   return (
     <>
-      {/* Hero */}
+      {/* Hero Section */}
       <header className="flex flex-col items-center px-5 py-20">
         <p className="text-sm font-bold text-blue-700">
           TEMPLATE GALLERY
@@ -72,11 +243,11 @@ const handleUseTemplate = (templateId) => {
         </p>
       </header>
 
-      {/* Gallery */}
-      <section className="border-y border-gray-300 bg-gray-50 py-16 md:py-24 px-20">
+      {/* Template Gallery */}
+      <section className="border-y border-gray-300 bg-gray-50 px-5 py-10 md:py-20">
         <div className="mx-auto max-w-7xl">
 
-          {/* Section heading */}
+          {/* Section Heading */}
           <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="text-2xl font-semibold text-gray-900">
@@ -94,42 +265,27 @@ const handleUseTemplate = (templateId) => {
           </div>
 
           {/* Template Grid */}
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-3">
+
             {templates.map((template) => {
               const TemplateComponent = template.Component;
 
               return (
                 <article
                   key={template.id}
-                  className="group overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl"
+                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
                 >
-                  {/* Invoice Preview */}
-                  <div className="bg-gray-100 p-5 sm:p-7">
-                    <div className="mx-auto h-[400px] max-w-[300px] overflow-hidden bg-white shadow-md">
 
-                      {TemplateComponent ? (
-                        <div
-                          className="origin-top-left"
-                          style={{
-                            width: "794px",
-                            transform: "scale(0.3778)",
-                          }}
-                        >
-                          <TemplateComponent
-                            invoice={sampleInvoice}
-                          />
-                        </div>
-                      ) : (
-                        <div className="p-5 text-sm text-red-500">
-                          Template component missing
-                        </div>
-                      )}
+                  {/* Invoice Thumbnail */}
+                  <InvoiceThumbnail
+                    Component={TemplateComponent}
+                    invoice={sampleInvoice}
+                  />
 
-                    </div>
-                  </div>
+                  {/* Template Details */}
+                  <div className="flex flex-1 flex-col p-5">
 
-                  {/* Details */}
-                  <div className="p-5">
+                    {/* Template Name */}
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-lg font-semibold text-gray-900">
                         {template.name}
@@ -142,15 +298,19 @@ const handleUseTemplate = (templateId) => {
                       </span>
                     </div>
 
+                    {/* Description */}
                     <p className="mt-2 text-sm text-gray-600">
                       {template.description}
                     </p>
 
-                    {/* Actions */}
-                    <div className="mt-5 flex gap-3">
+                    {/* Action Buttons */}
+                    <div className="mt-auto flex gap-3 pt-5">
+
                       <button
                         type="button"
-                        onClick={() => handlePreview(template.id)}
+                        onClick={() =>
+                          handlePreview(template.id)
+                        }
                         className="flex-1 rounded-xl border border-gray-300 px-3 py-3 text-sm font-semibold text-gray-800 transition hover:bg-gray-50"
                       >
                         Preview
@@ -165,11 +325,14 @@ const handleUseTemplate = (templateId) => {
                       >
                         Use Template
                       </button>
+
                     </div>
                   </div>
+
                 </article>
               );
             })}
+
           </div>
         </div>
       </section>
